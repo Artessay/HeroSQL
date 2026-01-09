@@ -14,7 +14,7 @@ def run(args):
     
     # generate sql list
     model_name = args.model
-    sql_generator = SqlGenerator(model_name, num_samples=64)
+    sql_generator = SqlGenerator(model_name, num_samples=32)
 
     prompt_list = [data['prompt'] for data in data_list]
     responses = sql_generator(prompt_list)

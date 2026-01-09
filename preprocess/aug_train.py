@@ -5,7 +5,8 @@ import logging
 
 from tqdm import tqdm
 from src.analyzer import LogicalAnalyzer
-from src.utils import seed_everything, augment_negative_sql
+from src.utils import seed_everything
+from src.utils.ast_augment import augment_negative_sql
 
 def shuffle_data_and_graph(data_list, graph_list):
     assert len(data_list) == len(graph_list)
@@ -16,7 +17,12 @@ def shuffle_data_and_graph(data_list, graph_list):
     shuffled_graph_list = [graph_list[i] for i in indices]
     return shuffled_data_list, shuffled_graph_list
 
-def run(mode: str):
+def run(mode: str, neg_ratio: float = 1.0):
+    """Augment negative SQL samples in the dataset.
+    Args:
+        mode (str): "train" or "dev"
+        neg_ratio (float): Ratio of negative samples and positive samples
+    """
     seed_everything(2025)
 
     # Load dataset from disk
@@ -37,7 +43,12 @@ def run(mode: str):
             neg_data_list.append(data)
             neg_graph_list.append(graph)
 
-    num_aug_data = num_data - 2 * len(neg_data_list)
+    # num_aug_data = num_data - 2 * len(neg_data_list)
+    assert round(neg_ratio * (num_data - len(neg_data_list))) >= len(neg_data_list), \
+        "The neg_ratio is too small to augment negative samples. " \
+        f"Minimum ratio of negative samples needed: {len(neg_data_list) / (num_data - len(neg_data_list)):.2f}"
+    num_aug_data = round(neg_ratio * (num_data - len(neg_data_list))) - len(neg_data_list)
+    
     neg_data_list, neg_graph_list = shuffle_data_and_graph(neg_data_list, neg_graph_list)
     print(f"Number of negative {mode} data: {len(neg_data_list)}")
     print(f"Number of augmented negative {mode} data needed: {num_aug_data}")
@@ -92,14 +103,19 @@ def run(mode: str):
     total_graph_list = [total_graph_list[i] for i in total_data_indices]
 
     # Save augmented dataset to disk
-    save_path = f'data/processed/aug-{mode}-eval.json'
+    neg_ratio = neg_ratio if neg_ratio != 1.0 else ""
+    save_path = f'data/processed/aug{neg_ratio}-{mode}-eval.json'
     with open(save_path, 'w') as f:
         json.dump(total_data_list, f, indent=4)
-    save_path = f"data/processed/aug-{mode}-plan.pt"
+    save_path = f"data/processed/aug{neg_ratio}-{mode}-plan.pt"
     torch.save(total_graph_list, save_path)
     
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
 
-    run("train")
-    # run("dev")
+    run("train", neg_ratio=1.0)
+    run("dev", neg_ratio=1.0)
+    # run("train", neg_ratio=1.2)
+    # run("dev", neg_ratio=1.2)
+    # run("train", neg_ratio=0.8)
+    # run("dev", neg_ratio=0.86)

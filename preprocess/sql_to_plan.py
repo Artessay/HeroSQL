@@ -29,7 +29,7 @@ def run(args):
         for data in tqdm(data_list, desc="Generating SQL plans")
     ]
 
-    # # check non-null plans
+    # check non-null plans
     # assert all(plan is not None for plan in sql_plan_list)
     filtered = [
         (data, plan)
