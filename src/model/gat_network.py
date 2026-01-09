@@ -41,10 +41,10 @@ class GATNet(nn.Module):
         ])
         self.dropout = dropout
 
-    def forward(self, node_features, edge_index, batch):
+    def forward(self, node_features, edge_index, batch, need_pool=True):    
         x = self.node_featurizer(node_features)
         for conv in self.convs:
             x = conv(x, edge_index)
             x = F.dropout(x, p=self.dropout, training=self.training)
-        graph_embedding = global_add_pool(x, batch)
+        graph_embedding = global_add_pool(x, batch) if need_pool else x
         return graph_embedding

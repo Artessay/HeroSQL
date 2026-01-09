@@ -31,7 +31,7 @@ class TripleStreamDataset(Dataset):
         label: int = self.label_list[idx]
         
         # Process PyG graph
-        graph = self._process_graph(graph)
+        graph = self.process_graph(graph)
 
         return {
             'schema_text': schema,
@@ -41,7 +41,7 @@ class TripleStreamDataset(Dataset):
             'label': label,
         }
     
-    def _process_graph(self, graph: Data):
+    def process_graph(self, graph: Data):
         num_nodes = graph.num_nodes
         if num_nodes == 0:
             return Data(
@@ -113,7 +113,7 @@ class TripleStreamDataset(Dataset):
                 self.method_name = 'ast'   # change method name to lope
                 self.max_node_attribute = 64
                 self.graph_node_template = "Node Operator: {}\nNode Property: {}"
-                graph_node_asts = Batch.from_data_list([self._process_graph(condition) for condition in conditions])
+                graph_node_asts = Batch.from_data_list([self.process_graph(condition) for condition in conditions])
                 self.method_name = original_method_name
                 self.max_node_attribute = 768
                 self.graph_node_template = "SQL Query: {}\nNode Operator: {}\nNode Property: {}"

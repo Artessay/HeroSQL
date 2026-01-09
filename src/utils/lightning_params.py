@@ -11,6 +11,7 @@ def get_lightning_args():
 
     parser.add_argument("--seed", type=int, default=2025)
     parser.add_argument("--version", type=int, default=None)
+    parser.add_argument("--strategy", type=str, default="all")
 
     parser.add_lightning_class_args(Trainer, "trainer")
     parser.add_lightning_class_args(TripleStreamDataModule, "dataset")

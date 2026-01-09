@@ -79,8 +79,16 @@ if __name__ == "__main__":
     # db_path = "/home/qrh/data/bird/dev/dev_databases/debit_card_specializing/debit_card_specializing.sqlite"
     # sql = "SELECT p.Description FROM products p JOIN transactions_1k t ON p.ProductID = t.ProductID GROUP BY p.Description ORDER BY SUM(t.Amount) DESC LIMIT 10"
 
-    db_path = "/home/qrh/data/code/SQL-Verifier/data/bird/dev/dev_databases/student_club/student_club.sqlite"
-    sql = "SELECT zip_code FROM zip_code WHERE state = 'PR' AND type = 'PO Box'"
+    # db_path = "/home/qrh/data/code/SQL-Verifier/data/bird/dev/dev_databases/student_club/student_club.sqlite"
+    # sql = "SELECT zip_code FROM zip_code WHERE state = 'PR' AND type = 'PO Box'"
+
+    db_path = "/home/qrh/data/code/SQL-Verifier/data/bird/dev/dev_databases/california_schools/california_schools.sqlite"
+    sql = """SELECT s.School, s.Phone, satscores.AvgScrWrite
+    FROM schools s
+        JOIN satscores 
+        ON s.CDSCode = satscores.cds
+    WHERE s.OpenDate > '1991-12-31' 
+        OR s.ClosedDate < '2000-01-01'"""
 
     # Get and print the query plan
     logical_plan = client.sql_to_logical_plan(db_path, sql, format="text")

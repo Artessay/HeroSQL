@@ -21,7 +21,7 @@ def csv_to_list(file_path):
         reader = csv.reader(file)
         return [row[0] for row in reader]
     
-string_list= csv_to_list('preprocess/vocabulary.csv')
+string_list = csv_to_list('preprocess/vocabulary.csv')
 
 CONSTANT_RULES = {
     "str_mapping": string_list,

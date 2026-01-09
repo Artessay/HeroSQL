@@ -19,6 +19,9 @@ def load_plan_dataset(dataset_name: str, mode: str):
     return torch.load(data_path, weights_only=False)
 
 def load_triple_stream_dataset(dataset_name: str, mode: str, tight_format: bool = True):
+    if mode == 'debug':
+        return [], [], [], []
+    
     data_list = load_eval_dataset(dataset_name, mode)
     graph_list = load_plan_dataset(dataset_name, mode)
 

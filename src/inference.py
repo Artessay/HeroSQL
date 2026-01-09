@@ -11,10 +11,12 @@ def run(args):
     seed_everything(seed, workers=True)
 
     method_name = args.model.model_name
+    dataset_strategy = args.strategy
     embedding_model_name = args.model.embedding_model_name.split('/')[-1]
-    embedding_model_abbreviation = 'qwen' if 'qwen' in embedding_model_name.lower() else 'gemma'
-    checkpoint_path = f"./checkpoints/{method_name}/all_{embedding_model_abbreviation}_{seed}.ckpt"
-    save_path = f'results/{args.dataset.dataset_name}/{embedding_model_name}/{method_name}-{seed}.json'
+    print_only_on_rank_zero(embedding_model_name)
+    
+    checkpoint_path = f"./checkpoints/{method_name}/{dataset_strategy}_{embedding_model_name}_{seed}.ckpt"
+    save_path = f'results/{args.dataset.dataset_name}/{embedding_model_name}/{dataset_strategy}-{method_name}-{seed}.json'
 
     # if os.path.exists(save_path):
     #     print_only_on_rank_zero(f"[warning] Result file {save_path} already exists, skipping inference.")
@@ -23,7 +25,7 @@ def run(args):
     # prepare dataset and model
     if os.path.exists(checkpoint_path):
         print_only_on_rank_zero(f"Loading model from checkpoint: {checkpoint_path}")
-        model = TripleFusionLightningModule.load_from_checkpoint(checkpoint_path)
+        model = TripleFusionLightningModule.load_from_checkpoint(checkpoint_path, strict=False)
     else:
         assert False, f"[error] No checkpoint found for {method_name} on {checkpoint_path}."
         print_only_on_rank_zero("[warning] No checkpoint found, initializing a new model.")

@@ -1,6 +1,5 @@
 import os
 
-#读取的是 md 的prompt md_file_path /data1/Yangzb/Wenshu/SQL-Verifier/src/template/zero_shot_en.md
 def get_system_prompt(template_file_name: str = 'zero_shot_en.md'):
     # Get the absolute path of the current Python file
     current_file_path = os.path.abspath(__file__)

@@ -12,7 +12,7 @@ class Hero(nn.Module):
             hidden_dim: int = 128,
             projection_dim: int = 64,
             dropout: float = 0.2,
-            gnn_num_layers: int = 2,
+            gnn_num_layers: int = 3,
     ):
         super().__init__()
 

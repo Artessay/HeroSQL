@@ -12,7 +12,7 @@ class LLMGenerator:
         self.tokenizer = AutoTokenizer.from_pretrained(model_path)
 
         # Initialize the LLM instance from vllm and configure multi-GPU parameters
-        self.llm = LLM(model=model_path, gpu_memory_utilization=0.9, tensor_parallel_size=num_gpus)
+        self.llm = LLM(model=model_path, gpu_memory_utilization=0.8, tensor_parallel_size=num_gpus)
 
         # Initialize the sampling parameters
         self.sampling_params = SamplingParams(

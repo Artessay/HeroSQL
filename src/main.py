@@ -17,11 +17,10 @@ def run(args):
     method_name = model.hparams.model_name
     dataset_name = args.dataset.dataset_name
     embedding_model_name = model.hparams.embedding_model_name
-    embedding_model_abbreviation = 'qwen' if 'qwen' in embedding_model_name.lower() else 'gemma'
-    checkpoint_path = f"./checkpoints/{method_name}/{dataset_name}_{embedding_model_abbreviation}_{seed}.ckpt"
-    # if os.path.exists(checkpoint_path):
-    #     print_only_on_rank_zero(f"[warning] Checkpoint {checkpoint_path} already exists, skipping training.")
-    #     return
+    checkpoint_path = f"./checkpoints/{method_name}/{dataset_name}_{embedding_model_name}_{seed}.ckpt"
+    if os.path.exists(checkpoint_path):
+        print_only_on_rank_zero(f"[warning] Checkpoint {checkpoint_path} already exists, skipping training.")
+        return
 
     args.dataset['method_name'] = method_name
     args.dataset['embedding_model_name'] = embedding_model_name
