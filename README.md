@@ -99,41 +99,29 @@ modelscope download --model Qwen/Qwen3-Embedding-4B --local_dir /data/Qwen/Qwen3
 
 ## Dataset Preparation
 
-The repository already contains processed artifacts and some datasets under `data/`, but for a clean reproduction you should understand the expected raw layout.
+Download the benchmarks you plan to use from their official releases and place
+the extracted files under `data/`:
 
-### Supported datasets
+| Benchmark | Download | Place under |
+| --- | --- | --- |
+| BIRD | [Official site](https://bird-bench.github.io/) | `data/bird/` |
+| Spider | [Official site](https://yale-lily.github.io/spider) | `data/spider/` |
+| CSpider | [Official repository](https://github.com/taolusi/chisp) | `data/cspider/` |
+| EHRSQL | [Official repository](https://github.com/glee4810/ehrsql-2024) | `data/ehr/` |
+| Spider 2.0 | [Official repository](https://github.com/xlang-ai/Spider2) | `data/spider2/` |
+| AMBROSIA | [Official site](https://ambrosia-benchmark.github.io/) | `data/ambrosia/` |
 
-The current scripts and loaders cover:
-
-- `bird`
-- `spider`
-- `cspider`
-- `ehr`
-- `spider2`
-- `ambrosia`
-
-### Expected layout
-
-For most datasets, preprocessing expects:
+For most benchmarks, arrange the downloaded annotations and databases by split:
 
 ```text
 data/<dataset>/<mode>/<mode>.json
 data/<dataset>/<mode>/<mode>_databases/<db_id>/<db_id>.sqlite
 ```
 
-where `<mode>` is `train` or `dev`.
-
-Special cases:
+where `<mode>` is `train` or `dev`. The two exceptions are:
 
 - `ehr` uses `data/ehr/mimic_iv.sqlite` as the database file.
 - `spider2` expects databases under `data/spider2/databases/<db_id>.sqlite`.
-
-### Dataset-specific notes
-
-- `ambrosia` includes conversion utilities in `preprocess/process_ambrosia.py` and documentation under `data/ambrosia/README.md`.
-- `ehr` includes a conversion helper in `preprocess/process_ehr.py` for transforming MIMIC-style JSON files into the repository layout.
-
-If you are starting from raw benchmark releases, make sure the final files match the paths above before running any script.
 
 ## Script Conventions
 
@@ -156,8 +144,8 @@ The commands below assume you run them from the repository root.
 For a clean reproduction close to the current repository defaults:
 
 1. Build and start the `sqlplan` service.
-2. Prepare `bird` and `spider` raw data in the expected layout.
-3. Edit `scripts/data_generation.sh` so it runs `bird` and `spider` for both `train` and `dev`.
+2. Download the benchmark data you plan to use and place it in the layout above.
+3. Edit `scripts/data_generation.sh` to select the required benchmarks and splits.
 4. Run `bash scripts/data_generation.sh`.
 5. Run `python preprocess/merge_train.py` to create the `all` split.
 6. Edit `scripts/train_model.sh` for your embedding model and hardware.
