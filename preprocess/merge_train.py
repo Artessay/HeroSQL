@@ -4,6 +4,7 @@ import random
 import logging
 
 from src.dataset import load_eval_dataset, load_plan_dataset
+from src.dataset.repository import align_records_and_graphs
 from src.utils import seed_everything
 
 
@@ -14,11 +15,13 @@ def run(mode: str):
     # Load evaluation data 
     bird_data_list = load_eval_dataset("bird", mode)
     spider_data_list = load_eval_dataset("spider", mode)
-    data_list = bird_data_list + spider_data_list
-
     bird_graph_list = load_plan_dataset("bird", mode)
     spider_graph_list = load_plan_dataset("spider", mode)
-    graph_list = bird_graph_list + spider_graph_list
+
+    aligned = align_records_and_graphs(bird_data_list, bird_graph_list)
+    aligned.extend(align_records_and_graphs(spider_data_list, spider_graph_list))
+    data_list = [data for data, _ in aligned]
+    graph_list = [graph for _, graph in aligned]
 
     # shuffle data
     index_list = list(range(len(data_list)))
