@@ -21,6 +21,7 @@ from config import (
 )
 from schemas.hero_request import HeroRequest
 from services.semantic_checker import SemanticChecker
+from src.analyzer import CalciteDependencyError, CalciteProtocolError
 
 # Configure basic logging for the application
 logging.basicConfig(
@@ -68,6 +69,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FastAPI Process Server", version="1.0.0", lifespan=lifespan)
+
+
+@app.get("/hero/metadata")
+async def hero_metadata_endpoint() -> Dict[str, Any]:
+    """Return the immutable verifier identity loaded by this process."""
+
+    return semantic_checker.identity_metadata()
 
 
 @app.post("/hero")
@@ -120,6 +128,18 @@ async def process_endpoint(request: Request, payload: HeroRequest) -> Dict[str, 
         duration = time.monotonic() - start
         logger.error("[rid=%s] Timeout after %.3fs", request_id, duration)
         raise HTTPException(status_code=504, detail="Processing timeout exceeded.")
+    except CalciteProtocolError as exc:
+        logger.error("[rid=%s] Invalid response from logical-plan service: %s", request_id, exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Logical-plan service returned an invalid response.",
+        ) from exc
+    except CalciteDependencyError as exc:
+        logger.error("[rid=%s] Logical-plan service unavailable: %s", request_id, exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Logical-plan service is unavailable. Please retry later.",
+        ) from exc
     except Exception as exc:
         # Log internal error details, return a generic message
         logger.exception("[rid=%s] Internal error: %s", request_id, exc)
