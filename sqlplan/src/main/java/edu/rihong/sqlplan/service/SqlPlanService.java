@@ -1,5 +1,6 @@
 package edu.rihong.sqlplan.service;
 
+import org.apache.calcite.config.Lex;
 import org.apache.calcite.jdbc.CalciteConnection;
 import org.apache.calcite.plan.RelOptUtil;
 import org.apache.calcite.rel.RelNode;
@@ -7,11 +8,14 @@ import org.apache.calcite.rel.RelRoot;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.lookup.Lookup;
 import org.apache.calcite.sql.SqlNode;
+import org.apache.calcite.sql.parser.SqlParseException;
 import org.apache.calcite.sql.parser.SqlParser;
 import org.apache.calcite.sql.validate.SqlConformanceEnum;
 import org.apache.calcite.tools.FrameworkConfig;
 import org.apache.calcite.tools.Frameworks;
 import org.apache.calcite.tools.Planner;
+import org.apache.calcite.tools.RelConversionException;
+import org.apache.calcite.tools.ValidationException;
 import org.springframework.stereotype.Service;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -66,6 +70,7 @@ public class SqlPlanService {
 
             // 构建 Calcite parser 配置
             SqlParser.Config parserConfig = SqlParser.Config.DEFAULT
+                    .withLex(Lex.MYSQL)
                     .withConformance(SqlConformanceEnum.BABEL)
                     .withCaseSensitive(false);
 
@@ -81,10 +86,17 @@ public class SqlPlanService {
                     .build();
 
             Planner planner = Frameworks.getPlanner(config);
-            SqlNode parsed = planner.parse(sql);
-            SqlNode validated = planner.validate(parsed);
-            RelRoot relRoot = planner.rel(validated);
-            return relRoot.project();
+            try {
+                SqlNode parsed = planner.parse(sql);
+                SqlNode validated = planner.validate(parsed);
+                RelRoot relRoot = planner.rel(validated);
+                return relRoot.project();
+            } catch (SqlParseException | ValidationException | RelConversionException ex) {
+                throw new LogicalPlanGenerationException(
+                        "Unable to generate a logical plan for the supplied SQL",
+                        ex
+                );
+            }
         } finally {
             conn.close();
         }

@@ -4,6 +4,7 @@ package edu.rihong.sqlplan.service;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.externalize.RelWriterImpl;
 import org.apache.calcite.rel.metadata.RelMetadataQuery;
+import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexInputRef;
 import org.apache.calcite.sql.SqlExplainLevel;
 import org.apache.calcite.util.Pair;
@@ -118,8 +119,7 @@ public class RelGraphWriter extends RelWriterImpl {
 
               return Pair.<String, @Nullable Object>of(value.left, inputFieldName);
             } else if (!(value.right instanceof RelNode) ) {
-              String str = value.right.toString();
-              str = replacePlaceholders(str, inputFieldNames);
+              String str = formatValue(value.right, inputFieldNames);
               return Pair.<String, @Nullable Object>of(value.left, str);
             } else {
               return value;
@@ -128,7 +128,17 @@ public class RelGraphWriter extends RelWriterImpl {
           .collect(Collectors.toList());
   }
 
-  private static String replacePlaceholders(String str, List<String> inputFieldNames) {
+  protected static String formatValue(@Nullable Object value, List<String> inputFieldNames) {
+    if (value == null) {
+      return null;
+    }
+    if (value instanceof RexNode) {
+      return replacePlaceholders(value.toString(), inputFieldNames);
+    }
+    return replacePlaceholders(value.toString(), inputFieldNames);
+  }
+
+  protected static String replacePlaceholders(String str, List<String> inputFieldNames) {
     if (str == null) {
       return null;
     }
@@ -160,7 +170,7 @@ public class RelGraphWriter extends RelWriterImpl {
    * @param rel the relational node whose input field names to extract
    * @return a list of all field names from all of the rel's input nodes
    */
-  private static List<String> getInputFieldNames(RelNode rel) {
+  protected static List<String> getInputFieldNames(RelNode rel) {
     // Flatten field names from all input nodes' row types
     return rel.getInputs().stream()
         .map(RelNode::getRowType)

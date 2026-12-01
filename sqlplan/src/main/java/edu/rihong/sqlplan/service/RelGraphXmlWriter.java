@@ -2,12 +2,21 @@
 package edu.rihong.sqlplan.service;
 
 import org.apache.calcite.rel.RelNode;
+import org.apache.calcite.rel.core.AggregateCall;
+import org.apache.calcite.rex.RexCall;
+import org.apache.calcite.rex.RexDigestIncludeType;
+import org.apache.calcite.rex.RexFieldAccess;
+import org.apache.calcite.rex.RexInputRef;
+import org.apache.calcite.rex.RexLiteral;
+import org.apache.calcite.rex.RexNode;
+import org.apache.calcite.util.ImmutableBitSet;
 import org.apache.calcite.util.Pair;
 import org.apache.calcite.util.XmlOutput;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.io.PrintWriter;
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +44,6 @@ public class RelGraphXmlWriter extends RelGraphWriter {
   @Override protected void explain_(
       RelNode rel,
       List<Pair<String, @Nullable Object>> values) {
-    values = replaceRexInputRef(rel, values);
     if (generic) {
       explainGeneric(rel, values);
     } else {
@@ -74,6 +82,7 @@ public class RelGraphXmlWriter extends RelGraphWriter {
       RelNode rel,
       List<Pair<String, @Nullable Object>> values) {
     String relType = rel.getRelTypeName();
+    final List<String> inputFieldNames = getInputFieldNames(rel);
     xmlOutput.beginBeginTag("RelNode");
     xmlOutput.attribute("type", relType);
 
@@ -91,7 +100,7 @@ public class RelGraphXmlWriter extends RelGraphWriter {
       xmlOutput.beginBeginTag("Property");
       xmlOutput.attribute("name", pair.left);
       xmlOutput.endBeginTag("Property");
-      xmlOutput.cdata(pair.right.toString());
+      writePropertyValue(pair.right, inputFieldNames);
       xmlOutput.endTag("Property");
     }
     xmlOutput.beginTag("Inputs", null);
@@ -102,6 +111,195 @@ public class RelGraphXmlWriter extends RelGraphWriter {
     spacer.subtract(2);
     xmlOutput.endTag("Inputs");
     xmlOutput.endTag("RelNode");
+  }
+
+  private void writeRexNode(RexNode node, List<String> inputFieldNames) {
+    if (node instanceof RexCall call) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "call");
+      xmlOutput.attribute("value", call.getOperator().getName());
+      xmlOutput.endBeginTag("Expression");
+      for (RexNode operand : call.getOperands()) {
+        writeRexNode(operand, inputFieldNames);
+      }
+      xmlOutput.endTag("Expression");
+      return;
+    }
+
+    if (node instanceof RexInputRef inputRef) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "input_ref");
+      xmlOutput.attribute("value", resolveInputFieldName(inputRef, inputFieldNames));
+      xmlOutput.endBeginTag("Expression");
+      xmlOutput.endTag("Expression");
+      return;
+    }
+
+    if (node instanceof RexLiteral literal) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "literal");
+      // Omit Calcite's type suffix (e.g. 'abc':VARCHAR(65536)) so leaves hold the constant.
+      xmlOutput.attribute("value",
+          Objects.toString(literal.computeDigest(RexDigestIncludeType.NO_TYPE), "null"));
+      xmlOutput.endBeginTag("Expression");
+      xmlOutput.endTag("Expression");
+      return;
+    }
+
+    if (node instanceof RexFieldAccess fieldAccess) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "field_access");
+      xmlOutput.attribute("value", fieldAccess.getField().getName());
+      xmlOutput.endBeginTag("Expression");
+      writeRexNode(fieldAccess.getReferenceExpr(), inputFieldNames);
+      xmlOutput.endTag("Expression");
+      return;
+    }
+
+    xmlOutput.beginBeginTag("Expression");
+    xmlOutput.attribute("nodeType", "raw");
+    xmlOutput.attribute("value", formatValue(node, inputFieldNames));
+    xmlOutput.endBeginTag("Expression");
+    xmlOutput.endTag("Expression");
+  }
+
+  private void writePropertyValue(@Nullable Object value, List<String> inputFieldNames) {
+    if (value == null) {
+      return;
+    }
+
+    if (value instanceof RexNode rexNode) {
+      writeRexNode(rexNode, inputFieldNames);
+      return;
+    }
+
+    if (value instanceof AggregateCall aggregateCall) {
+      writeAggregateCall(aggregateCall, inputFieldNames);
+      return;
+    }
+
+    if (value instanceof ImmutableBitSet bitSet) {
+      // Aggregate group keys: resolve column ordinals to input field names.
+      xmlOutput.beginBeginTag("Collection");
+      xmlOutput.attribute("nodeType", "list");
+      xmlOutput.endBeginTag("Collection");
+      for (int index : bitSet) {
+        writeFieldRef(index, inputFieldNames);
+      }
+      xmlOutput.endTag("Collection");
+      return;
+    }
+
+    if (value instanceof Iterable<?> iterable) {
+      writeCollection(iterable, inputFieldNames);
+      return;
+    }
+
+    if (value.getClass().isArray()) {
+      writeArray(value, inputFieldNames);
+      return;
+    }
+
+    xmlOutput.cdata(formatValue(value, inputFieldNames));
+  }
+
+  private void writeCollection(Iterable<?> iterable, List<String> inputFieldNames) {
+    xmlOutput.beginBeginTag("Collection");
+    xmlOutput.attribute("nodeType", "list");
+    xmlOutput.endBeginTag("Collection");
+    for (Object item : iterable) {
+      writeCollectionItem(item, inputFieldNames);
+    }
+    xmlOutput.endTag("Collection");
+  }
+
+  private void writeArray(Object arrayValue, List<String> inputFieldNames) {
+    xmlOutput.beginBeginTag("Collection");
+    xmlOutput.attribute("nodeType", "array");
+    xmlOutput.endBeginTag("Collection");
+    int length = Array.getLength(arrayValue);
+    for (int index = 0; index < length; index++) {
+      writeCollectionItem(Array.get(arrayValue, index), inputFieldNames);
+    }
+    xmlOutput.endTag("Collection");
+  }
+
+  private void writeCollectionItem(@Nullable Object item, List<String> inputFieldNames) {
+    if (item == null) {
+      return;
+    }
+
+    if (item instanceof RexNode rexNode) {
+      writeRexNode(rexNode, inputFieldNames);
+      return;
+    }
+
+    if (item instanceof Iterable<?> iterable) {
+      writeCollection(iterable, inputFieldNames);
+      return;
+    }
+
+    if (item.getClass().isArray()) {
+      writeArray(item, inputFieldNames);
+      return;
+    }
+
+    xmlOutput.beginBeginTag("Value");
+    xmlOutput.attribute("nodeType", "scalar");
+    xmlOutput.attribute("value", formatValue(item, inputFieldNames));
+    xmlOutput.endBeginTag("Value");
+    xmlOutput.endTag("Value");
+  }
+
+  /**
+   * Writes an aggregate call as an expression tree: the aggregate function is
+   * the inner node and its argument columns are the leaves.
+   */
+  private void writeAggregateCall(AggregateCall call, List<String> inputFieldNames) {
+    xmlOutput.beginBeginTag("Expression");
+    xmlOutput.attribute("nodeType", "call");
+    String name = call.getAggregation().getName();
+    xmlOutput.attribute("value", call.isDistinct() ? name + " DISTINCT" : name);
+    xmlOutput.endBeginTag("Expression");
+    if (call.getArgList().isEmpty()) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "literal");
+      xmlOutput.attribute("value", "*");
+      xmlOutput.endBeginTag("Expression");
+      xmlOutput.endTag("Expression");
+    }
+    for (int index : call.getArgList()) {
+      writeFieldRef(index, inputFieldNames);
+    }
+    if (call.filterArg >= 0) {
+      xmlOutput.beginBeginTag("Expression");
+      xmlOutput.attribute("nodeType", "call");
+      xmlOutput.attribute("value", "FILTER");
+      xmlOutput.endBeginTag("Expression");
+      writeFieldRef(call.filterArg, inputFieldNames);
+      xmlOutput.endTag("Expression");
+    }
+    xmlOutput.endTag("Expression");
+  }
+
+  private void writeFieldRef(int index, List<String> inputFieldNames) {
+    xmlOutput.beginBeginTag("Expression");
+    xmlOutput.attribute("nodeType", "input_ref");
+    xmlOutput.attribute("value", resolveInputFieldName(index, inputFieldNames));
+    xmlOutput.endBeginTag("Expression");
+    xmlOutput.endTag("Expression");
+  }
+
+  private String resolveInputFieldName(RexInputRef inputRef, List<String> inputFieldNames) {
+    return resolveInputFieldName(inputRef.getIndex(), inputFieldNames);
+  }
+
+  private String resolveInputFieldName(int index, List<String> inputFieldNames) {
+    if (index >= 0 && index < inputFieldNames.size()) {
+      String inputFieldName = inputFieldNames.get(index);
+      return inputFieldName.contains(" ") ? "`" + inputFieldName + "`" : inputFieldName;
+    }
+    return "$" + index;
   }
 
   /**

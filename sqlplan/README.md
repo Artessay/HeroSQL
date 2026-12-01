@@ -34,7 +34,7 @@ mvn spring-boot:run
 After building, run the application as a standalone JAR:
 
 ```bash
-java -jar target/sqlplan-1.0.0.jar
+java -jar target/sqlplan-1.1.0.jar
 ```
 
 The application will start on port 8080 by default.
