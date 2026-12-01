@@ -3,9 +3,14 @@ import torchmetrics
 import pytorch_lightning as pl
 import torch.nn.functional as F
 
-from src.model import Plain, Encode, Satie, Syntax, Lope, Hero
+from src.contracts.model_spec import build_model, get_model_spec
+
 
 class TripleFusionLightningModule(pl.LightningModule):
+    CHECKPOINT_FORMAT_VERSION = 2
+    CHECKPOINT_METADATA_KEY = "sql_verifier"
+    EMBEDDING_MODEL_STATE_PREFIX = "model.embedding_model."
+
     def __init__(
             self, 
             model_name: str = "hero",
@@ -29,55 +34,16 @@ class TripleFusionLightningModule(pl.LightningModule):
             "gnn_num_layers",
         )
 
-        if model_name == "hero":
-            self.model = Hero(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-                gnn_num_layers=gnn_num_layers,
-            )
-        elif model_name == "lope":
-            self.model = Lope(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-                gnn_num_layers=gnn_num_layers,
-            )
-        elif model_name == "syntax":
-            self.model = Syntax(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-                gnn_num_layers=gnn_num_layers,
-            )
-        elif model_name == "satie":
-            self.model = Satie(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-                operator_embedding_dim=operator_embedding_dim,
-                gnn_num_layers=gnn_num_layers,
-            )
-        elif model_name == "plain":
-            self.model = Plain(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-            )
-        elif model_name == "encode":
-            self.model = Encode(
-                embedding_model_name=embedding_model_name,
-                hidden_dim=hidden_dim,
-                projection_dim=projection_dim,
-                dropout=dropout,
-            )
-        else:
-            raise ValueError(f"[error] Unknown model name: {model_name}")
+        self.model_spec = get_model_spec(model_name)
+        self.model = build_model(
+            model_name,
+            embedding_model_name=embedding_model_name,
+            hidden_dim=hidden_dim,
+            projection_dim=projection_dim,
+            dropout=dropout,
+            operator_embedding_dim=operator_embedding_dim,
+            gnn_num_layers=gnn_num_layers,
+        )
 
     def setup(self, stage):
         # Prepare metrics
@@ -192,10 +158,55 @@ class TripleFusionLightningModule(pl.LightningModule):
 
         return self.test_probs, self.test_labels
 
+    def on_save_checkpoint(self, checkpoint):
+        state_dict = checkpoint.get("state_dict", {})
+        embedding_model = getattr(self.model, "embedding_model", None)
+        if embedding_model is not None:
+            trainable_embedding_parameters = [
+                name
+                for name, parameter in embedding_model.named_parameters()
+                if parameter.requires_grad
+            ]
+            if trainable_embedding_parameters:
+                raise RuntimeError(
+                    "Embedding checkpoint exclusion requires a fully frozen embedding model; "
+                    f"found trainable parameters: {trainable_embedding_parameters[:3]}"
+                )
+
+        keys_to_remove = [
+            key for key in state_dict
+            if key.startswith(self.EMBEDDING_MODEL_STATE_PREFIX)
+        ]
+        for key in keys_to_remove:
+            del state_dict[key]
+
+        embedding_config = getattr(embedding_model, "config", None)
+        embedding_revision = getattr(embedding_config, "_commit_hash", None)
+        if not isinstance(embedding_revision, str):
+            embedding_revision = None
+        checkpoint[self.CHECKPOINT_METADATA_KEY] = {
+            "format_version": self.CHECKPOINT_FORMAT_VERSION,
+            "model_spec": self.model_spec.name,
+            "embedding_model_name": self.hparams.embedding_model_name,
+            "embedding_revision": embedding_revision,
+            "embedding_state_excluded": True,
+            "excluded_embedding_state_count": len(keys_to_remove),
+        }
+
+    def on_load_checkpoint(self, checkpoint):
+        if not hasattr(self.model, "embedding_model"):
+            return
+
+        state_dict = checkpoint.setdefault("state_dict", {})
+        embedding_state_dict = self.model.embedding_model.state_dict()
+        for key, value in embedding_state_dict.items():
+            full_key = f"{self.EMBEDDING_MODEL_STATE_PREFIX}{key}"
+            state_dict.setdefault(full_key, value)
+
     def configure_optimizers(self):
+        trainable_parameters = [param for param in self.parameters() if param.requires_grad]
         return torch.optim.AdamW(
-            self.parameters(), 
+            trainable_parameters,
             lr=self.hparams.learning_rate,
             weight_decay=self.hparams.weight_decay
         )
-    

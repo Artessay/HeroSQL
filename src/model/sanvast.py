@@ -1,7 +1,7 @@
 import torch
 from torch import Tensor
 from torch_geometric.data import Batch
-from torch_geometric.nn import global_add_pool
+from torch_geometric.nn import global_max_pool
 
 from src.model.lope import Lope
 
@@ -28,7 +28,7 @@ class Sanvast(Lope):
         )
 
         graph_embedding = self.encode_graph(graph_batch)
-        pool_graph_embedding = global_add_pool(graph_embedding, graph_batch.batch)
+        pool_graph_embedding = global_max_pool(graph_embedding, graph_batch.batch)
         nodes_question_embeddings = self.expand_question_embedding(question_embedding, graph_batch.ptr)
 
         probs = self.fuse_question_and_graph(question_embedding, pool_graph_embedding)

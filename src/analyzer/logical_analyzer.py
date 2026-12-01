@@ -6,9 +6,15 @@ from typing import Optional
 
 from torch_geometric.data import Data
 
-from src.analyzer.calcite_client import CalciteClient
+from src.analyzer.calcite_client import (
+    CalciteClient,
+    CalciteDependencyError,
+    CalciteProtocolError,
+    LogicalPlanGenerationError,
+)
 from src.analyzer.rel_graph_utils import RelGraphUtils
 from src.analyzer.lp_parser import logical_plan_to_graph
+from src.utils.sql_dialect import parse_sql, render_sql
 from src.utils.utils import find_project_root
 
 class LogicalAnalyzer:
@@ -43,11 +49,28 @@ class LogicalAnalyzer:
         
         # Record the start time
         start_time = time.perf_counter()
-        # Get the logical query plan
-        try:
-            logical_plan = self.calcite_client.sql_to_logical_plan(db_path, sql, format="xml")
-        except Exception as e:
-            self.logger.debug(f"Error getting the logical query plan: {e}\nSQL query: {sql}")
+        logical_plan = None
+        resolved_sql = sql
+
+        # Get the logical query plan, retrying with a normalized SQLite query when possible.
+        for candidate_sql in self._get_sql_candidates(sql):
+            try:
+                logical_plan = self.calcite_client.sql_to_logical_plan(db_path, candidate_sql, format="xml")
+                resolved_sql = candidate_sql
+                break
+            except CalciteDependencyError:
+                # Dependency failures must reach the API boundary instead of being
+                # mistaken for a query that Calcite cannot plan.
+                raise
+            except LogicalPlanGenerationError as e:
+                self.logger.debug(
+                    "Error getting the logical query plan with candidate SQL: %s\nOriginal SQL: %s\nCandidate SQL: %s",
+                    e,
+                    sql,
+                    candidate_sql,
+                )
+
+        if logical_plan is None:
             return None
         # Record the end time
         end_time = time.perf_counter()
@@ -62,7 +85,9 @@ class LogicalAnalyzer:
             data: Data = logical_plan_to_graph(logical_plan)
         except Exception as e:
             self.logger.error(f"Error converting the logical query plan to a PyG graph: {e}\nSQL query: {sql}")
-            return None
+            raise CalciteProtocolError(
+                "Calcite returned logical-plan XML that the verifier cannot parse"
+            ) from e
         # Record the end time
         end_time = time.perf_counter()
         # Calculate the time taken
@@ -70,9 +95,31 @@ class LogicalAnalyzer:
         self.logger.debug(f"Time taken to convert the logical query plan to a PyG graph: {time_taken:.4f} seconds")
 
         # Add SQL query to the graph
-        data.sql = sql
+        data.sql = resolved_sql
+        data.original_sql = sql
         
         return data
+
+    def _get_sql_candidates(self, sql: str) -> list[str]:
+        candidates = []
+        stripped_sql = sql.strip().rstrip(';')
+        if stripped_sql:
+            candidates.append(stripped_sql)
+
+        normalized_sql = self._normalize_sql(stripped_sql)
+        if normalized_sql and normalized_sql not in candidates:
+            candidates.append(normalized_sql)
+
+        return candidates
+
+    def _normalize_sql(self, sql: str) -> Optional[str]:
+        # The plan service lexes SQL like MySQL (backticks quote identifiers,
+        # double quotes are strings), so identifiers are re-quoted accordingly.
+        try:
+            return render_sql(parse_sql(sql))
+        except Exception as e:
+            self.logger.debug("SQL normalization failed, skip fallback: %s\nSQL query: %s", e, sql)
+            return None
     
     def check_valid_path(self, db_path: str):
         if not os.path.isabs(db_path):
@@ -109,4 +156,3 @@ if __name__ == "__main__":
     query_plan = analyzer.get_query_plan(db_path, sql)
     print(query_plan)
     analyzer.print_graph(query_plan)
-    

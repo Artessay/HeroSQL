@@ -46,5 +46,5 @@ class GATNet(nn.Module):
         for conv in self.convs:
             x = conv(x, edge_index)
             x = F.dropout(x, p=self.dropout, training=self.training)
-        graph_embedding = global_add_pool(x, batch) if need_pool else x
+        graph_embedding = global_max_pool(x, batch) if need_pool else x
         return graph_embedding

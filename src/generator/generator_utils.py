@@ -2,6 +2,7 @@ import json
 from tqdm import tqdm
 
 from src.meta import DBMetaAgent
+from src.dataset.sample_identity import with_record_identity
 from src.template import build_generate_prompt
 
 def load_dataset(dataset_name: str, mode: str):
@@ -18,7 +19,7 @@ def load_generate_dataset(dataset_name: str, mode: str):
     dataset = load_dataset(dataset_name, mode)
     
     data_list = []
-    for item in tqdm(dataset, ncols=80, desc='Loading dataset'):
+    for source_index, item in enumerate(tqdm(dataset, ncols=80, desc='Loading dataset')):
         # get question
         query = item['question']
         evidence = item.get('evidence', None)
@@ -35,8 +36,16 @@ def load_generate_dataset(dataset_name: str, mode: str):
         schema = db_meta_agent.get_schema(database_path)
     
         prompt = build_generate_prompt(schema, query, evidence)
+        item = dict(item)
         item['db_path'] = database_path
         item['prompt'] = prompt
+        item = with_record_identity(
+            item,
+            dataset_name=dataset_name,
+            mode=mode,
+            source_index=source_index,
+            include_sample_id=False,
+        )
 
         data_list.append(item)
 

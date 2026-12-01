@@ -1,4 +1,6 @@
 import re
+import xml.etree.ElementTree as ET
+
 import torch
 from torch_geometric.data import Data
 
@@ -6,6 +8,27 @@ def property_to_graph(property: str):
     tokens = tokenize(property)
     ast = parse(tokens)
     return ast_to_graph(ast)
+
+
+def expression_xml_to_graph(expression: ET.Element):
+    ast = expression_xml_to_ast(expression)
+    return ast_to_graph(ast)
+
+
+def property_xml_to_graph(property_node: ET.Element):
+    ast = property_xml_to_ast(property_node)
+    return ast_to_graph(ast)
+
+
+def property_xml_to_text(property_node: ET.Element):
+    structured_children = [child for child in property_node if child.tag in {"Expression", "Collection", "Value"}]
+    if structured_children:
+        return ", ".join(_structured_element_to_text(child) for child in structured_children)
+
+    if property_node.text:
+        return property_node.text.strip()
+
+    return ""
 
 
 class ASTNode:
@@ -20,19 +43,83 @@ class ASTNode:
         else:
             return f"{self.value}"
 
-# def tokenize(s):
-#     # 支持 '...' 和 `...`、[ ... ] 作为整体，且不保留引号/括号
-#     pattern = r"""('(?:\\.|[^'])*'|`(?:\\.|[^`])*`|\[(?:\\.|[^\]])*\]|[(),]|[^\s(),'`\[\]]+)"""
-#     matches = re.findall(pattern, s)
-#     tokens = []
-#     for token in matches:
-#         if (token.startswith("'") and token.endswith("'")) \
-#             or (token.startswith("`") and token.endswith("`")) \
-#             or (token.startswith("[") and token.endswith("]")):
-#             tokens.append(token[1:-1])
-#         else:
-#             tokens.append(token)
-#     return tokens
+
+def expression_xml_to_ast(expression: ET.Element):
+    node_type = expression.attrib.get("nodeType", "raw")
+    value = expression.attrib.get("value", "")
+    children = [expression_xml_to_ast(child) for child in expression.findall("./Expression")]
+
+    if children:
+        label = value or node_type.upper()
+        return ASTNode(op=label, children=children)
+
+    leaf_value = value or node_type
+    return ASTNode(value=leaf_value)
+
+
+def property_xml_to_ast(property_node: ET.Element):
+    property_name = property_node.attrib.get("name", "property")
+    children = [
+        _structured_element_to_ast(child)
+        for child in property_node
+        if child.tag in {"Expression", "Collection", "Value"}
+    ]
+
+    if not children:
+        property_value = property_xml_to_text(property_node)
+        if property_value:
+            children = [ASTNode(value=property_value)]
+
+    return ASTNode(op=property_name, children=children)
+
+
+def _structured_element_to_ast(element: ET.Element):
+    if element.tag == "Expression":
+        return expression_xml_to_ast(element)
+
+    node_type = element.attrib.get("nodeType", element.tag.lower())
+    value = element.attrib.get("value", "")
+    children = [
+        _structured_element_to_ast(child)
+        for child in element
+        if child.tag in {"Expression", "Collection", "Value"}
+    ]
+
+    if children:
+        label = value or node_type.upper()
+        return ASTNode(op=label, children=children)
+
+    leaf_value = value or (element.text.strip() if element.text else node_type)
+    return ASTNode(value=leaf_value)
+
+
+def _structured_element_to_text(element: ET.Element):
+    if element.tag == "Expression":
+        return _expression_element_to_text(element)
+
+    if element.tag == "Collection":
+        values = [_structured_element_to_text(child) for child in element if child.tag in {"Expression", "Collection", "Value"}]
+        return "[" + ", ".join(values) + "]"
+
+    if element.tag == "Value":
+        return element.attrib.get("value", element.text.strip() if element.text else "")
+
+    return element.attrib.get("value", element.text.strip() if element.text else "")
+
+
+def _expression_element_to_text(expression: ET.Element):
+    value = expression.attrib.get("value", "")
+    children = [
+        _structured_element_to_text(child)
+        for child in expression
+        if child.tag in {"Expression", "Collection", "Value"}
+    ]
+
+    if children:
+        return f"{value}({', '.join(children)})"
+
+    return value
+
 
 def tokenize(s):
     # 支持双引号、单引号、反引号、中括号括起字符串为整体，保留其中内容（包括逗号/空格等）

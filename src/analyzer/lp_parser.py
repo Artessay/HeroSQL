@@ -3,7 +3,12 @@ import xml.etree.ElementTree as ET
 import torch
 from torch_geometric.data import Data
 
-from src.analyzer.ast_parser import property_to_graph
+from src.analyzer.ast_parser import (
+    expression_xml_to_graph,
+    property_to_graph,
+    property_xml_to_graph,
+    property_xml_to_text,
+)
 
 def logical_plan_to_graph(xml_str):
     """
@@ -59,13 +64,14 @@ def _traverse_relnodes(root, nodes, edges, next_id = 0, parent_idx = None):
     rel_type = root.attrib.get('type', 'Unknown')
     rel_type = rel_type.replace('Jdbc', '') # remove Jdbc prefix
     rel_type = rel_type.replace('Logical', '') # remove Logical prefix
-    prop_str = _parse_properties(root)
+    prop_str, property_graph = _parse_properties(root)
     condition_graph = _parse_condition(root)
 
     nodes.append({
         'id': node_id,
         'type': rel_type,
         'property': prop_str,
+        'property_graph': property_graph,
         'condition': condition_graph
     })
 
@@ -82,11 +88,15 @@ def _traverse_relnodes(root, nodes, edges, next_id = 0, parent_idx = None):
 
 def _parse_properties(node):
     props = []
+    property_children = []
     for prop in node.findall('./Property'):
         name = prop.attrib['name']
-        value = prop.text.strip() if prop.text else ""
+        value = property_xml_to_text(prop)
         props.append(f"{name}=[{value}]")
-    return ', '.join(props)
+        property_children.append(property_xml_to_graph(prop))
+
+    property_graph = _merge_property_graphs(property_children)
+    return ', '.join(props), property_graph
 
 def _parse_condition(node):
     for prop in node.findall('./Property'):
@@ -94,17 +104,21 @@ def _parse_condition(node):
         value = prop.text.strip() if prop.text else ""
 
         if name == 'condition':
+            expression = prop.find('./Expression')
+            if expression is not None:
+                return expression_xml_to_graph(expression)
             return property_to_graph(value)
     
     return Data(
         num_nodes=0,
-        edge_index=[],
+        edge_index=torch.empty((2, 0), dtype=torch.long),
     )
 
 
 def _build_graph(nodes, edges):
     node_types = [n['type'] for n in nodes]
     node_properties = [n['property'] for n in nodes]
+    node_property_graphs = [n['property_graph'] for n in nodes]
     node_conditions = [n['condition'] for n in nodes]
     edge_index = torch.tensor(edges, dtype=torch.long).t().contiguous() if edges else torch.empty((2,0), dtype=torch.long)
     
@@ -113,5 +127,44 @@ def _build_graph(nodes, edges):
         edge_index=edge_index,
         types=node_types,
         properties=node_properties,
+        property_graphs=node_property_graphs,
         conditions=node_conditions,
+    )
+
+
+def _merge_property_graphs(property_graphs: list[Data]):
+    if not property_graphs:
+        return Data(
+            num_nodes=0,
+            edge_index=torch.empty((2, 0), dtype=torch.long),
+            types=[],
+            properties=[],
+        )
+
+    node_types = ["operator"]
+    node_properties = ["PROPERTIES"]
+    edges = []
+    node_offset = 1
+
+    for property_graph in property_graphs:
+        if property_graph.num_nodes == 0:
+            continue
+
+        node_types.extend(property_graph.types)
+        node_properties.extend(property_graph.properties)
+        edges.append((node_offset, 0))
+
+        if property_graph.edge_index.numel() > 0:
+            for source, target in property_graph.edge_index.t().tolist():
+                edges.append((source + node_offset, target + node_offset))
+
+        node_offset += property_graph.num_nodes
+
+    edge_index = torch.tensor(edges, dtype=torch.long).t().contiguous() if edges else torch.empty((2, 0), dtype=torch.long)
+
+    return Data(
+        num_nodes=len(node_types),
+        edge_index=edge_index,
+        types=node_types,
+        properties=node_properties,
     )

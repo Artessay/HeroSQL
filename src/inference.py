@@ -15,8 +15,11 @@ def run(args):
     embedding_model_name = args.model.embedding_model_name.split('/')[-1]
     print_only_on_rank_zero(embedding_model_name)
     
-    checkpoint_path = f"./checkpoints/{method_name}/{dataset_strategy}_{embedding_model_name}_{seed}.ckpt"
-    save_path = f'results/{args.dataset.dataset_name}/{embedding_model_name}/{dataset_strategy}-{method_name}-{seed}.json'
+    checkpoint_path = f"./checkpoints/{method_name}/{dataset_strategy}_{embedding_model_name}_{seed}{args.tag}.ckpt"
+    save_path = (
+        f'results/{args.dataset.dataset_name}/{embedding_model_name}/'
+        f'{dataset_strategy}-{method_name}-{seed}{args.tag}.json'
+    )
 
     # if os.path.exists(save_path):
     #     print_only_on_rank_zero(f"[warning] Result file {save_path} already exists, skipping inference.")
@@ -25,7 +28,13 @@ def run(args):
     # prepare dataset and model
     if os.path.exists(checkpoint_path):
         print_only_on_rank_zero(f"Loading model from checkpoint: {checkpoint_path}")
-        model = TripleFusionLightningModule.load_from_checkpoint(checkpoint_path, strict=False)
+        # The requested method overrides the stored name, e.g. legacy HeroV2
+        # checkpoints saved as `hero` are loaded with --model.model_name=hero_v2.
+        model = TripleFusionLightningModule.load_from_checkpoint(
+            checkpoint_path,
+            strict=False,
+            model_name=method_name,
+        )
     else:
         assert False, f"[error] No checkpoint found for {method_name} on {checkpoint_path}."
         print_only_on_rank_zero("[warning] No checkpoint found, initializing a new model.")

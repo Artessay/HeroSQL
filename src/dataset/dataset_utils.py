@@ -1,8 +1,6 @@
 import json
 import torch
 
-from src.meta import DBMetaAgent
-
 def load_eval_dataset(dataset_name: str, mode: str):
     assert mode in ['train', 'dev']
     data_path = f'data/processed/{dataset_name}-{mode}-eval.json'
@@ -19,33 +17,20 @@ def load_plan_dataset(dataset_name: str, mode: str):
     return torch.load(data_path, weights_only=False)
 
 def load_triple_stream_dataset(dataset_name: str, mode: str, tight_format: bool = True):
-    if mode == 'debug':
-        return [], [], [], []
-    
-    data_list = load_eval_dataset(dataset_name, mode)
-    graph_list = load_plan_dataset(dataset_name, mode)
+    """Compatibility adapter for the former four-parallel-list API."""
+    from src.dataset.repository import TripleStreamRepository
 
-    # # debug use
-    # data_list = data_list[:20]
-    # graph_list = graph_list[:20]
-
-    question_list = [
-        item['question'] + ' ' + item['evidence']
-        if item['evidence'] else item['question'] 
-        for item in data_list
-    ]
-    label_list = [
-        1 if item['status'] == 'Success' else 0
-        for item in data_list
-    ]
-
-    db_meta_agent = DBMetaAgent()
-    schema_list = [
-        db_meta_agent.get_schema(item['db_path'], tight_format=tight_format)
-        for item in data_list
-    ]
-
-    return schema_list, question_list, graph_list, label_list
+    examples = TripleStreamRepository(
+        dataset_name,
+        mode,
+        tight_format=tight_format,
+    ).load()
+    return (
+        [example.schema_text for example in examples],
+        [example.question_text for example in examples],
+        [example.graph for example in examples],
+        [example.label for example in examples],
+    )
 
 if __name__ == '__main__':
     schema_list, question_list, graph_list = load_triple_stream_dataset('bird', 'dev')

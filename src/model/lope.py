@@ -78,7 +78,10 @@ class Lope(nn.Module):
             attention_mask=query_attention_mask
         )
         embeddings = self.last_token_pool(outputs.last_hidden_state, query_attention_mask)
-        return embeddings
+        # Recent Transformers versions honor the encoder's configured BF16
+        # dtype by default.  The trainable LoPE projection/GNN layers remain
+        # FP32, so normalize the frozen encoder output before passing it on.
+        return embeddings.to(self.text_projector[0].weight.dtype)
 
     def encode_graph(self, graph_batch: Batch):
         property_embedding = self.encode_text(
