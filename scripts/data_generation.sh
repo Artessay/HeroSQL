@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eo pipefail  # Exit immediately on error and propagate error codes
 
+export CUDA_VISIBLE_DEVICES=0,1,2,3
+
+VALID_DATASETS=(spider bird ehr spider2 ambrosia cspider)
+
 # Function: Check if command exists
 check_command() {
     if ! command -v "$1" &> /dev/null; then
@@ -37,8 +41,8 @@ generate() {
 
     # Validate dataset parameter
     echo "Validating parameters..."
-    if [[ "$DATASET" != "spider" && "$DATASET" != "bird" && "$DATASET" != "ehr" && "$DATASET" != "spider2" ]]; then
-        echo "Error: Dataset must be either 'spider' or 'bird', current value: $DATASET"
+    if [[ ! " ${VALID_DATASETS[*]} " =~ " ${DATASET} " ]]; then
+        echo "Error: Dataset must be one of: ${VALID_DATASETS[*]}, current value: $DATASET"
         exit 1
     fi
 
@@ -64,14 +68,15 @@ generate() {
 }
 
 
-for DATASET in bird spider ehr
+for DATASET in cspider # bird spider ehr 
 do
-    for MODE in dev train
+    for MODE in train # dev train
     do
         generate "$DATASET" "$MODE"
     done
 done
 
-generate "spider2" "dev"
+# generate "spider2" "dev"
+# generate "ambrosia" "dev"
 
 exit 0

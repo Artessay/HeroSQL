@@ -155,7 +155,7 @@ class LLMJudger_Cove:
 if __name__ == '__main__':
     from src.template import build_verify_prompt
 
-    judger = LLMJudger_Cove("/data1/qrh/model/Qwen3-0.6B/")#"Qwen/Qwen2.5-Coder-7B-Instruct"
+    judger = LLMJudger_Cove("/data/Qwen/Qwen3-0.6B/") 
 
     # prompts = [
     #     build_verify_prompt("Find item whose id is 1.", "create table t (id int, name text);", "select * from t where id = 1"),
